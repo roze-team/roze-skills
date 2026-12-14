@@ -173,6 +173,8 @@ Routes without request types receive `EmptyReq`. Routes without response types r
 
 Do not generate REST from contracts containing RPC-only definitions, or RPC from contracts containing REST-only route definitions.
 
+Go-zero-compatible block comments (`/* ... */`) preserve source line numbers in parser diagnostics. Route `@doc` blocks can set `respCode` to select the OpenAPI response schema's status and `responses` to document additional statuses using entries such as `201-Created<br>409-Conflict`. These annotations feed exported OpenAPI and `/openapi.json`. The handler controls the status sent on the wire.
+
 ## Permissions And Idempotency
 
 Use `@permission` before REST routes or RPC methods to declare required permissions. Generated REST handlers call `roze_middleware::enforce_permissions` after authentication; generated RPC servers call `roze_rpc::rpc::enforce_permissions`. All declared permissions are required. Permission values come from Roze request context metadata and propagate as `x-roze-meta-permissions`; REST OpenAPI operations expose them as `x-roze-permissions`.
@@ -233,6 +235,14 @@ Business logic should log with `tracing` macros directly. Do not pass or constru
 
 Generated REST, RPC, and stream entrypoints emit structured lifecycle logs for configuration readiness, dependency setup, registry or subscription readiness, shutdown, stop, and failure. Generated binaries retain `roze_log::TracingGuard` for the complete service lifetime. Application logic emits started and exactly one completed or failed event with elapsed time and request correlation; Maud adds `html.render.completed` without rendered HTML. Safe debug logs may include route matches, middleware plans, retry decisions, stream ack/nack, model query kinds, WebSocket lifecycle decisions, and ServiceGroup phase changes, but must not include request/message bodies, rendered HTML, auth/cookie values, SQL arguments, fallback payloads, or dependency response bodies. Use `roze_log::Sensitive` when a value must be represented as `[REDACTED]` for both `Display` and `Debug`.
 
+## HTTP Request Signing And CORS
+
+Set `signature: true` in the applicable `.api` `@server` group and regenerate with `rozectl api generate --update`. A nested `signature: false` overrides inheritance. Configure `rest.middlewares.signature` with a service-specific `audience`, `tolerance_secs`, and a `keys` map of key IDs to secret references. Supply unpredictable keys of at least 32 bytes and keep both key IDs configured while rotating. Configure `redis_url` for a shared replay store across replicas. The default in-memory replay store is per process and replay-store failures deny requests.
+
+Use TLS and the framework's `roze_middleware::signature::sign_request` for Rust integrations. Sign the outgoing method, exact raw path/query, content type, and body bytes as received after any configured gzip decoding. Use a fresh nonce on every attempt, including retries, and keep HMAC keys in the backend for browser-to-backend integrations. Routes can combine signatures with JWT. Invalid, expired, and replayed signatures produce `401`. Oversized signed bodies produce `413`. Generated OpenAPI groups all four signing headers in one security requirement object. Use the upstream contract for wire-format details. [Roze middleware contract](https://github.com/roze-team/roze/blob/19341825c4efe26808c2ad6c067190a4ad4efbf3/docs/contracts/middleware.md#http-request-signing)
+
+For credentialed browser requests, set `allow_credentials: true` with an explicit trusted `allow_origins` list. Empty and wildcard origin lists allow public origins without credentials. With explicit origins and credentials enabled, wildcard methods and headers reflect the actual preflight request values.
+
 ## Service Context And Lifecycle
 
 `src/svc/mod.rs` is the generated place for shared clients and framework state, not business workflows, and REST/RPC `--update` may replace it. Use `src/application.rs::configure_context` for application-specific attachment of report data sources and other resources after the generated `ServiceContext` is constructed, and `src/application.rs::register_services` for background workers that must join the generated `ServiceGroup`. Prefer generated `ServiceContext` slots and Roze crates for:
@@ -255,6 +265,8 @@ Use `ctx.model().transaction(...)` for atomic SeaORM work across generated repos
 `roze_service::ServiceGroup` provides `RuntimeService`, `FnService`, `ServiceGroupConfig`, `ServiceGroupHandle`, and `LifecycleState` with `Starting`, `Running`, `Draining`, `Stopped`, and `Failed` phases. Use it for HTTP/RPC/consumer/job/background services that must share one shutdown signal and stop-hook timeout. When jobs are involved, prefer the `roze-job::JobService` adapter instead of hand-rolled loops.
 
 Do not keep `/readyz` green during shutdown. If adding custom background services, wire them into the shared lifecycle so readiness, draining, stop hooks, lifecycle snapshots, and task timeouts remain observable and testable.
+
+On readiness failure or startup timeout, the service group signals shutdown, runs bounded stop hooks, and waits for service tasks. The generated stream scaffold reports unexpected worker exits, dropped deliveries, and broker settlement failures to `ServiceGroup`.
 
 ## Generated Ops Assets
 

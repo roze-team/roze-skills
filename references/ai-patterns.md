@@ -55,11 +55,19 @@ AI provider settings live under `ServiceConfig.ai`; `roze-ai` does not load file
 
 Without an `ai` section, generated application-owned `agent.rs` keeps deterministic mock development mode. With `ai` configured, providers are built from config.
 
+Use `kind: typesafe_system_one` for structured decisions. Retrieve the configured provider with `AiRuntime::system_one_model` and call `evaluate` with the inbound context and a `SystemOneRequest`. Use a chat provider for Agents and chat streams. [Roze AI usage guide](https://github.com/roze-team/roze/blob/19341825c4efe26808c2ad6c067190a4ad4efbf3/docs/usage/rozectl-ai.md)
+
 ## Tools And Agents
 
 Tools declare required permissions in `ToolDefinition`. `ToolRegistry` checks all declared permissions against the inbound Roze context and fails closed when any permission is missing.
 
 Agents require a positive bounded `max_steps`, check cancellation/deadline before and after model and tool calls, emit bounded runtime events, and must not log message bodies, tool arguments, tool outputs, secrets, or provider error payloads by default. HTTP 429 from providers maps to Roze rate-limited errors; timeout/connection/5xx maps to service unavailable; other provider rejections map to internal provider errors without copying response bodies into errors.
+
+## MCP Tool Endpoints
+
+Enable `roze-ai`'s `mcp` feature and use `roze_ai::mcp::mount` to expose a `ToolRegistry` over Streamable HTTP on the Roze router. Apply the service's authentication middleware and retain the inbound Roze context for permission checks during discovery and invocation. The default host policy accepts loopback names. Set `McpHttpConfig.allowed_hosts` to your deployment hostnames and configure `allowed_origins` for browser clients.
+
+For MCP clients using the 2024-11-05 SSE transport, `mount_legacy_sse` creates separate GET and POST routes. Protect both with the same authentication policy. The SSE `endpoint` event supplies the session's message URL. Each POST uses its own context for tool permissions and must match the SSE session identity. [Roze MCP usage](https://github.com/roze-team/roze/blob/19341825c4efe26808c2ad6c067190a4ad4efbf3/docs/usage/rozectl-ai.md#mcp-tool-endpoint)
 
 ## Workflow Graphs
 

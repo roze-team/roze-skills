@@ -132,9 +132,11 @@ Generated edge traversal methods such as `traverse_<edge>` return typed target q
 
 ## Model Migrations
 
-`roze-migration` provides drift-checked migration planning and transactional execution for SQLite, PostgreSQL, and MySQL. Migrations have stable numeric versions, names, forward SQL, and optional reverse SQL.
+`roze-migration` provides drift-checked migration planning for SQLite, PostgreSQL, and MySQL. Migrations have stable numeric versions, names, forward SQL, and optional reverse SQL.
 
-Use `plan_apply` or backend-specific planning/status helpers for dry-run evidence before changing a database. Planning rejects duplicate versions, unknown applied versions, and version/name drift. Rollback planning emits reverse-ordered steps down to the requested applied version boundary and rejects missing reverse SQL before execution begins. Apply and rollback execution run SQL statements and ledger updates in one database transaction. Production migrations should include reverse SQL unless an explicit irreversible-release policy is documented.
+Use `plan_apply` or backend-specific planning/status helpers for dry-run evidence before changing a database. Planning rejects duplicate versions, unknown applied versions, and version/name drift. Rollback planning emits reverse-ordered steps down to the requested applied version boundary and rejects missing reverse SQL before execution begins. Production migrations should include reverse SQL unless an explicit irreversible-release policy is documented.
+
+SQLite and PostgreSQL execute SQL and update the ledger in one transaction. MySQL serializes execution with a database-scoped lock and records a pending marker before the SQL because DDL can commit independently. After an interruption, inspect `roze_migration_in_progress` and reconcile the actual schema before calling `resolve_mysql_interrupted_step` with the original `MigrationStep`. Use `SqlApplied` to record completed SQL or `SqlNotApplied` after reversing partial SQL so it can be retried. Resume the plan after resolving the marker. [Roze migration contract](https://github.com/roze-team/roze/blob/19341825c4efe26808c2ad6c067190a4ad4efbf3/docs/contracts/model-migrations.md)
 
 For sharded databases, use `roze-migration` shard fan-out helpers for PostgreSQL, MySQL, or SQLite. They execute shards in declared order and return a `ShardMigrationReport`; a failure reports the failed shard and completed outcomes, but the fan-out is not globally atomic.
 

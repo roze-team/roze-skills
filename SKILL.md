@@ -36,9 +36,11 @@ Read only the files relevant to the current task:
 - [references/rust-bevy.md](references/rust-bevy.md): read only when a target depends on `bevy` or `bevy_ecs`; it overrides general parameter, prelude, field-visibility, complexity-lint, ECS-correctness, and system-test guidance where Bevy conventions require it.
 - [references/troubleshooting.md](references/troubleshooting.md): use when diagnosing generator issues, mixed API/RPC contracts, regeneration overwrites, validator mappings, config failures, dependency stack problems, or tests to run.
 
+Use [rozectl workflows](references/rozectl-workflows.md) for binary installers, mobile SDKs, Protobuf client-only libraries, and CronJobs. Use [service patterns](references/service-patterns.md#http-request-signing-and-cors) for signed REST routes and credentialed CORS, [AI patterns](references/ai-patterns.md) for MCP tool endpoints and TypeSafe System One, and [governance and operations](references/governance-operations.md) for Gateway JSON-to-gRPC, Kubernetes discovery, and broker settlement.
+
 ## Core Workflow
 
-1. Inspect the target Roze checkout first: read `README.md`, `docs/project-standards.md`, relevant `docs/usage/*`, `docs/contracts/*`, `apps/rozectl`, and the touched `crates/roze-*` modules. For model parser/inspector/renderer work, also inspect the exact `roze-ent` revision pinned by `apps/rozectl/Cargo.toml`.
+1. Identify the target project's Roze revision and inspect that checkout first. Read `README.md`, `docs/project-standards.md`, the relevant `docs/usage/*` and `docs/contracts/*`, `apps/rozectl`, and the touched `crates/roze-*` modules. Check the matching `rozectl --help` or subcommand help before applying newer examples. For model parser/inspector/renderer work, also inspect the exact `roze-ent` revision pinned by `apps/rozectl/Cargo.toml`.
 2. Identify whether the task touches generated code, runtime crates, application logic, docs, or tests.
 3. Check whether Roze already provides the needed capability through `rozectl`, a generated extension point, or a `roze-*` crate before writing custom framework code.
 4. If changing generated output, update its owning generator rather than hand-editing generated glue. Model schema parsing, normalization, SQL/Mongo inspection, SeaORM/Toasty/MongoDB rendering, dependency/version/feature requirements, and runtime capability requirements belong to the pinned `roze-ent`; Roze consumes that versioned contract for CLI/project wiring in `apps/rozectl`.

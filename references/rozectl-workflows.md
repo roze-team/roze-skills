@@ -12,7 +12,9 @@ rozectl upgrade --dry-run
 rozectl completion powershell
 ```
 
-Use `cargo install --git https://github.com/roze-team/roze.git rozectl --force` or `cargo install --path apps/rozectl --force` when the active checkout requires a newer binary. Roze 1.x is the stable public channel for CLI commands and generated contracts; for production adoption, prefer a pinned Git revision or signed tag and still review the maturity/evidence state for the runtime areas you depend on.
+For a published Linux or Windows x86-64 release, choose an available tag and follow the [release installer instructions](https://github.com/roze-team/roze/blob/19341825c4efe26808c2ad6c067190a4ad4efbf3/docs/usage/README.md#install-rozectl). The installers verify the archive against `SHA256SUMS`, check the installed version, and keep the previous executable for rollback. Set `ROZECTL_INSTALL_DIR` to upgrade a custom install and check which executable `PATH` resolves after installation.
+
+For a source build from the matching checkout, use `cargo install --locked --path apps/rozectl`. On Linux the checkout also provides `scripts/install-rozectl.sh`. On Windows select the checkout's `rust-toolchain.toml` toolchain and use a persistent Cargo build directory. `rozectl upgrade` and the Linux source installer use system Git, clear compiler wrappers for the Cargo process, and accept `ROZECTL_BUILD_DIR`. Use `rozectl upgrade --dry-run --rev <commit>` to inspect a pinned source upgrade. For production, pin the framework revision or signed tag separately from the installed CLI and check the runtime evidence.
 
 Generate REST from `.api` route declarations:
 
@@ -30,6 +32,13 @@ Generate RPC from proto3:
 
 ```bash
 cargo run -p rozectl -- rpc protoc example/user.proto --out apps/user-rpc --roze-source path
+```
+
+Use `--client-only` for an independent Rust library of Protobuf types and tonic clients. Repeat `-I` for import paths. This mode compiles in-process and supports multiple services and streaming methods. It exports packages under `proto`, refreshes `src/rozectl_proto/`, and preserves the existing `Cargo.toml` and `src/lib.rs` during updates.
+
+```bash
+rozectl rpc protoc orders.proto --client-only -I shared/protos --out clients/orders
+rozectl rpc protoc orders.proto --client-only -I shared/protos --out clients/orders --update
 ```
 
 Generate a stream worker scaffold from event-capable RPC/API contracts:
@@ -84,7 +93,11 @@ For server-rendered HTML, place `@maud` before a REST route whose response is om
 
 REST `.api` fields may use `json` or `any` for intentionally free-form payloads. They generate `serde_json::Value`, unconstrained OpenAPI schemas, representative object mocks, and `unknown` in TypeScript/JavaScript clients. Keep business validation in logic or use a named DTO when clients need a stable shape. This type is REST-only: declare RPC arbitrary JSON explicitly as `google.protobuf.Value` or `google.protobuf.Struct`; automatic `.api`-to-protobuf generation rejects `json` and `any`.
 
-API, RPC, stream, model, and search generation is transactional at the project-directory boundary. `rozectl` renders into a same-volume staging project, synchronizes managed service dependencies, formats and validates there, and replaces the target only after every step succeeds. Model generation consumes the versioned `roze-ent` project-requirements contract for dependency names, compatible versions, Cargo features, and runtime capabilities instead of duplicating those decisions in `rozectl`. Mongo outputs record their backend in package metadata so later REST/RPC updates can restore generated model-context, connection, and health wiring. Generated REST/RPC/model/search manifests use `workspace = true` only when the dependency actually exists in the parent `[workspace.dependencies]`; missing entries fall back to explicit versions and remain deterministic across repeated updates. New Git-based `roze-*` dependencies use an exact `rev` for the Roze commit that built `rozectl`. During `--update`, one existing canonical Roze `rev`, `tag`, or `branch` is authoritative and is propagated to floating Roze dependencies without losing Cargo features; conflicting pins fail closed. Workspace/path generation remains unchanged, and no generated Git dependency should silently follow HEAD. Stream generation runs rustfmt over framework-owned Rust files in create, `--update`, and `--force` modes before committing the staged project. Stream `--update` refreshes generator-managed runtime, broker, and common dependencies while preserving application-added dependencies and unrelated Cargo sections, including local RPC/workspace crates and Roze crates used only by preserved `src/stream/consumer.rs`; `--force` still replaces the complete scaffold. Stream targets excluded by a parent Cargo workspace receive standalone package metadata, explicit dependency versions, an empty local `[workspace]` boundary, and are not added to the parent workspace members; this manifest shape should remain stable across repeated updates. Parse, extension, dependency-resolution, manifest-merge, or formatting failures should leave the existing project unchanged.
+API, RPC, stream, model, and search generation stages and validates changes before committing them. For an existing project, the commit applies changed paths in place and retains the project root, Git metadata, build cache, and unrelated files. One generator can update the project at a time. A concurrent edit to a path being changed aborts the commit and rolls back changes already applied. If rollback fails, inspect the retained recovery files at the path reported by `rozectl` before retrying.
+
+Model generation consumes the versioned `roze-ent` project requirements for dependencies, features, and runtime capabilities. Mongo output records its backend in package metadata so REST/RPC updates can restore model context, connection, and health wiring. Declare `workspace = true` only for entries present in `[workspace.dependencies]`. When a service inherits Roze crates, the workspace's canonical source, including a floating source, also controls newly required crates. Away from that inheritance, new Git dependencies use the exact revision embedded in the CLI. Updates reuse a single existing Roze `rev`, `tag`, or `branch` for floating dependencies, preserve Cargo features, and reject conflicting pins. Review explicit and inherited sources together.
+
+Stream generation formats framework-owned Rust before commit. Stream `--update` refreshes managed dependencies and preserves application-added dependencies, including crates used only by `src/stream/consumer.rs`. A stream target excluded from its parent workspace gets explicit dependencies and its own empty `[workspace]` boundary. `--force` recreates the stream scaffold.
 
 AI generation is also transactional and independent from API/RPC/model/search/stream generation. `src/ai/mod.rs` and `src/ai/generated.rs` are framework-owned; `src/ai/agent.rs`, `src/ai/tools.rs`, `src/ai/prompts/**`, optional `workflow.rs`, `rag.rs`, and `team.rs` are application-owned and preserved by `--update`. `--force` replaces the complete AI scaffold intentionally.
 
@@ -202,7 +215,15 @@ rozectl api client ts example/user.api --out sdk/user.ts
 rozectl api client js example/user.api --out sdk/user.js
 ```
 
-Roze currently scopes SDK generation to TypeScript and JavaScript Web clients. Do not document or invoke Dart, Java, Kotlin, Swift, iOS, or Android SDK generation unless the active checkout reintroduces those targets.
+For mobile SDKs, `rozectl api client mobile` delegates Kotlin, Java, and Dart to goctl. Use a go-zero-compatible `.api` and optionally select the executable with `--goctl`. Kotlin reads `Title` and `Desc` from `info`; Dart also needs its SDK on `PATH`. The output is committed after goctl succeeds. The native Swift generator uses Roze's parser and produces a Swift Package for iOS 15+ and macOS 12+ with typed DTOs, an async `APIClient`, and started WebSocket tasks. Supply authentication through client or request headers.
+
+```bash
+rozectl api client mobile kotlin orders.api --out clients/kotlin --package com.example.orders
+rozectl api client mobile java orders.api --out clients/java
+rozectl api client mobile dart orders.api --out clients/dart --hostname api.example.com
+rozectl api client mobile swift orders.api --out clients/swift --package OrdersSDK
+swift build --package-path clients/swift
+```
 
 Generated TypeScript interfaces preserve the complete API type graph independent of declaration order: custom object fields, nested custom objects, arrays such as `[]Type`/`Vec<Type>`, `Option<T>` nullability, JSON field renames, and `validate:"optional"` / `validate:"omitempty"` optional properties should remain typed instead of collapsing to `unknown`. JavaScript clients should carry the same request-building behavior with JSDoc typedefs.
 
@@ -264,7 +285,12 @@ Generate Docker and Kubernetes assets:
 ```bash
 rozectl docker --binary user-api --port 8080
 rozectl kube deploy --name user-api --image registry.example.com/user-api:latest --port 8080
+rozectl kube job --name order-cleanup --schedule '0 * * * *' \
+  --image registry.example.com/order-cleanup@sha256:<64-hex-digest> \
+  --out deploy/order-cleanup.yaml
 ```
+
+`kube job` emits a `batch/v1` CronJob with a non-root user/group, a read-only root filesystem, and writable `/tmp`. Deployment and Helm scaffolds configure `net.ipv4.ip_unprivileged_port_start` for container ports 1 through 1023.
 
 Keep generated deployment files aligned with public docs and smoke scripts whenever command flags or defaults change. Generated Kubernetes/Helm assets expose immutable image digests, Secret/ConfigMap references, Prometheus scrape settings, TLS secret mounts, private registry `image.pullSecrets`, Pod security context defaults, and offline validation. Use `rozectl helm validate` where available to catch malformed values before Helm rendering.
 

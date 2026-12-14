@@ -6,7 +6,8 @@ This repository packages Roze project conventions, `rozectl` workflows, generate
 
 ## What This Skill Covers
 
-- `rozectl` API/RPC/model/search/OpenAPI/typed TypeScript and JavaScript Web SDK/deployment workflows, including partial-workspace dependency normalization and reproducible Roze Git pins
+- `rozectl` API/RPC/model/search/OpenAPI workflows, TypeScript and JavaScript Web SDKs, Kotlin/Java/Dart and native Swift mobile SDKs, Protobuf client libraries, and Kubernetes workloads
+- Linux and Windows x86-64 release installers, source builds, and workspace-aware Roze dependency pins
 - Roze `.api` and `.proto` contract-first development
 - Generated REST service structure with Roze native HTTP, Tower, Roze middleware, typed application configuration, numeric response envelopes, and semantic Roze errors
 - Native server-rendered HTML through `roze_http::Html<T>` and generated `@maud` routes, including preserved markup logic and HTML-aware OpenAPI, Web SDK, mock, and contract-test output
@@ -76,6 +77,7 @@ roze-skills/
     data-search-patterns.md
     ai-patterns.md
     governance-operations.md
+    logging-patterns.md
     rust-engineering.md
     rust-official-standards.md
     rust-review.md
@@ -103,6 +105,8 @@ This skill summarizes Roze conventions, but the active Roze checkout remains the
 
 When Roze code and this skill disagree, update the skill after confirming the current behavior in code and tests.
 
+The framework guidance was last reviewed against [Roze commit `19341825c`](https://github.com/roze-team/roze/commit/19341825c4efe26808c2ad6c067190a4ad4efbf3) on 2026-12-14. Check the target revision before relying on a command or configuration introduced after that target was pinned.
+
 ## Maintenance Checklist
 
 Update this skill when Roze changes:
@@ -113,5 +117,6 @@ Update this skill when Roze changes:
 - runtime contracts for context, errors, middleware, registry, gateway, MQ, cache, or DTM
 - verification commands, smoke scripts, or production expectations
 - docs that are used as agent guidance
+- the reviewed revision above after verifying the affected references against upstream source, command help, or focused tests
 
 Keep `SKILL.md` concise and move detailed patterns into `references/`.
